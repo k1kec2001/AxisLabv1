@@ -1,3 +1,4 @@
+
 using UnityEngine;
 using UnityEngine.InputSystem;
 using System.Collections;
@@ -10,6 +11,8 @@ public class PlayerMovement : MonoBehaviour
 
     private Animator animator;
     private SpriteRenderer spriteRenderer;
+    private PlayerEnergy playerEnergy;
+
     private bool haciendoDash = false;
     private Vector2 movimiento;
 
@@ -17,55 +20,64 @@ public class PlayerMovement : MonoBehaviour
     {
         animator = GetComponent<Animator>();
         spriteRenderer = GetComponent<SpriteRenderer>();
+        playerEnergy = GetComponent<PlayerEnergy>();
     }
 
     void Update()
     {
+        if (Keyboard.current == null)
+            return;
+
         movimiento = Vector2.zero;
 
         // Movimiento vertical
-        if (Keyboard.current.wKey.isPressed || Keyboard.current.upArrowKey.isPressed)
+        if (Keyboard.current.wKey.isPressed ||
+            Keyboard.current.upArrowKey.isPressed)
             movimiento.y += 1;
 
-        if (Keyboard.current.sKey.isPressed || Keyboard.current.downArrowKey.isPressed)
+        if (Keyboard.current.sKey.isPressed ||
+            Keyboard.current.downArrowKey.isPressed)
             movimiento.y -= 1;
 
         // Movimiento horizontal
-        if (Keyboard.current.aKey.isPressed || Keyboard.current.leftArrowKey.isPressed)
+        if (Keyboard.current.aKey.isPressed ||
+            Keyboard.current.leftArrowKey.isPressed)
             movimiento.x -= 1;
 
-        if (Keyboard.current.dKey.isPressed || Keyboard.current.rightArrowKey.isPressed)
+        if (Keyboard.current.dKey.isPressed ||
+            Keyboard.current.rightArrowKey.isPressed)
             movimiento.x += 1;
 
-        // Evita que el movimiento diagonal sea más rápido
         movimiento = movimiento.normalized;
 
-        // Flip horizontal
+        // Girar el personaje
         if (movimiento.x > 0)
-        {
             spriteRenderer.flipX = true;
-        }
         else if (movimiento.x < 0)
-        {
             spriteRenderer.flipX = false;
-        }
 
         // Movimiento normal
         if (!haciendoDash)
         {
-            transform.Translate(movimiento * velocidad * Time.deltaTime);
+            transform.Translate(
+                movimiento * velocidad * Time.deltaTime
+            );
         }
 
         // Idle / Walking
         animator.SetFloat("Speed", movimiento.magnitude);
 
-        // Dash
+        // Dash con SHIFT y consumo de energía
         if ((Keyboard.current.leftShiftKey.wasPressedThisFrame ||
              Keyboard.current.rightShiftKey.wasPressedThisFrame) &&
-             !haciendoDash &&
-             movimiento != Vector2.zero)
+            !haciendoDash &&
+            movimiento != Vector2.zero)
         {
-            StartCoroutine(Dash());
+            if (playerEnergy != null &&
+                playerEnergy.UsarEnergia(playerEnergy.costoDash))
+            {
+                StartCoroutine(Dash());
+            }
         }
 
         // Ataque con ESPACIO
@@ -83,12 +95,13 @@ public class PlayerMovement : MonoBehaviour
         animator.SetTrigger("Dash");
 
         Vector2 direccion = movimiento;
-
         float tiempo = 0f;
 
         while (tiempo < duracionDash)
         {
-            transform.Translate(direccion * fuerzaDash * Time.deltaTime);
+            transform.Translate(
+                direccion * fuerzaDash * Time.deltaTime
+            );
 
             tiempo += Time.deltaTime;
             yield return null;
