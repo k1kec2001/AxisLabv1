@@ -3,45 +3,93 @@ using UnityEngine;
 
 public class EnemyFollow : MonoBehaviour
 {
+    [Header("Persecución")]
     public Transform player;
     public float velocidad = 2f;
     public float distanciaParada = 0.6f;
 
-    [Header("Esquivar obstaculos")]
+    [Header("Esquivar obstáculos")]
     public LayerMask obstacleLayers;
     public float distanciaDeteccion = 0.8f;
 
+    [Header("Ataque")]
+    public float danio = 10f;
+    public float intervaloEntreGolpes = 1f;
+    public float distanciaAtaque = 1.2f;
+
     private Animator animator;
     private SpriteRenderer spriteRenderer;
+    private PlayerHealth playerHealth;
+
+    private float siguienteGolpe = 0f;
 
     void Start()
     {
         animator = GetComponent<Animator>();
         spriteRenderer = GetComponent<SpriteRenderer>();
+
+        BuscarJugador();
+    }
+
+    void BuscarJugador()
+    {
+        if (player == null)
+        {
+            GameObject jugador =
+                GameObject.FindGameObjectWithTag("Player");
+
+            if (jugador != null)
+                player = jugador.transform;
+        }
+
+        if (player != null)
+        {
+            playerHealth = player.GetComponent<PlayerHealth>();
+
+            if (playerHealth == null)
+            {
+                Debug.LogError(
+                    name + ": el jugador no tiene PlayerHealth.",
+                    gameObject
+                );
+            }
+        }
     }
 
     void Update()
     {
+        if (player == null || playerHealth == null)
+            BuscarJugador();
+
         if (player == null)
         {
-            animator.SetFloat("Speed", 0f);
+            if (animator != null)
+                animator.SetFloat("Speed", 0f);
+
             return;
         }
 
         Vector2 diferencia = player.position - transform.position;
         float distancia = diferencia.magnitude;
 
-        // Si esta cerca del jugador, se detiene
+        // El ataque se comprueba independientemente de la parada.
+        if (distancia <= distanciaAtaque)
+        {
+            AtacarJugador();
+        }
+
+        // Si ya está cerca, no continúa avanzando.
         if (distancia <= distanciaParada)
         {
-            animator.SetFloat("Speed", 0f);
+            if (animator != null)
+                animator.SetFloat("Speed", 0f);
+
             return;
         }
 
         Vector2 direccion = diferencia.normalized;
         Vector2 movimiento = direccion;
 
-        // Detectar un obstaculo delante
         RaycastHit2D obstaculo = Physics2D.Raycast(
             transform.position,
             direccion,
@@ -51,7 +99,6 @@ public class EnemyFollow : MonoBehaviour
 
         if (obstaculo.collider != null)
         {
-            // Direcciones laterales para rodear el obstaculo
             Vector2 izquierda = new Vector2(-direccion.y, direccion.x);
             Vector2 derecha = -izquierda;
 
@@ -79,48 +126,53 @@ public class EnemyFollow : MonoBehaviour
             {
                 movimiento = derecha;
             }
-            else if (bloqueoIzq.collider == null &&
-                     bloqueoDer.collider == null)
-            {
-                // Si ambos lados estan libres, elegir uno
-                movimiento = izquierda;
-            }
             else
             {
-                // Si ambos lados estan bloqueados, intentar avanzar
-                // lateralmente hacia el lado menos despejado
                 movimiento = izquierda;
             }
         }
 
-        // Mover al enemigo
         transform.Translate(
             (Vector3)(movimiento * velocidad * Time.deltaTime),
             Space.World
         );
 
-        // Idle / Walking segun el movimiento real
-        animator.SetFloat("Speed", movimiento.magnitude);
+        if (animator != null)
+            animator.SetFloat("Speed", movimiento.magnitude);
 
-        // El sprite original mira hacia la derecha
-        if (movimiento.x > 0.01f)
+        if (spriteRenderer != null)
         {
-            spriteRenderer.flipX = false;
+            if (movimiento.x > 0.01f)
+                spriteRenderer.flipX = false;
+            else if (movimiento.x < -0.01f)
+                spriteRenderer.flipX = true;
         }
-        else if (movimiento.x < -0.01f)
+    }
+
+    void AtacarJugador()
+    {
+        if (!TutorialCombatManager.DanioHabilitado)
+            return;
+
+        if (playerHealth == null)
+            return;
+
+        if (Time.time >= siguienteGolpe)
         {
-            spriteRenderer.flipX = true;
+            playerHealth.RecibirDanio(danio);
+
+            siguienteGolpe = Time.time + intervaloEntreGolpes;
+
+            Debug.Log(
+                name + " atacó al jugador e infligió " + danio + " de daño."
+            );
         }
     }
 
     void OnDrawGizmosSelected()
     {
         Gizmos.color = Color.red;
-        Gizmos.DrawRay(
-            transform.position,
-            (player != null
-                ? (player.position - transform.position).normalized
-                : Vector3.right) * distanciaDeteccion
-        );
+
+        Gizmos.DrawWireSphere(transform.position, distanciaAtaque);
     }
 }
