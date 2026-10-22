@@ -1,8 +1,9 @@
-
 using UnityEngine;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine.UI;
 using TMPro;
+using UnityEngine.SceneManagement; // Librería requerida para cambiar de escena
 
 public class TutorialCombatManager : MonoBehaviour
 {
@@ -17,25 +18,28 @@ public class TutorialCombatManager : MonoBehaviour
     public TMP_Text textoTutorial;
     public GameObject botonContinuar;
 
+    [Header("Configuración de Cierre y Siguiente Escena")]
+    public string nombreSiguienteEscena = "NombreDeTuEscena"; // Escribe aquí el nombre exacto de tu escena final
+    public float tiempoDeEsperaTextos = 2.5f;
+
     private readonly List<Vector3> posiciones = new List<Vector3>();
     private readonly List<Quaternion> rotaciones = new List<Quaternion>();
 
     private bool mensajeMostrado = false;
     private bool segundaRondaIniciada = false;
     private bool tutorialFinalizado = false;
+    private bool secuenciaFinalIniciada = false;
 
     // Control global del daño de los enemigos.
     public static bool DanioHabilitado = false;
 
     void Start()
     {
-        // Al comenzar el juego, el daño está desactivado.
         DanioHabilitado = false;
 
         posiciones.Clear();
         rotaciones.Clear();
 
-        // Guardar las posiciones originales de los enemigos.
         foreach (GameObject enemigo in enemigos)
         {
             if (enemigo != null)
@@ -47,34 +51,39 @@ public class TutorialCombatManager : MonoBehaviour
 
         if (panelTutorial != null)
             panelTutorial.SetActive(false);
-
-        Debug.Log(
-            "TutorialCombatManager iniciado. Enemigos registrados: "
-            + posiciones.Count
-        );
     }
 
     void Update()
     {
-        // No mostrar más mensajes después de la primera ronda.
-        if (tutorialFinalizado ||
-            mensajeMostrado ||
-            segundaRondaIniciada)
+        // 1. Monitoreo para mostrar el mensaje de la primera ronda
+        if (!tutorialFinalizado && !mensajeMostrado && !segundaRondaIniciada)
         {
+            if (TodosEnemigosMuertos())
+            {
+                MostrarMensaje();
+            }
             return;
         }
 
-        if (enemigos.Count == 0)
-            return;
+        // 2. Monitoreo para el final definitivo del tutorial (segunda ronda completada)
+        if (tutorialFinalizado && !secuenciaFinalIniciada)
+        {
+            if (TodosEnemigosMuertos())
+            {
+                StartCoroutine(RutinaFinTutorial());
+            }
+        }
+    }
 
-        // Esperar hasta que todos los enemigos sean eliminados.
+    bool TodosEnemigosMuertos()
+    {
+        if (enemigos.Count == 0) return false;
+
         foreach (GameObject enemigo in enemigos)
         {
-            if (enemigo != null)
-                return;
+            if (enemigo != null) return false;
         }
-
-        MostrarMensaje();
+        return true;
     }
 
     void MostrarMensaje()
@@ -100,48 +109,32 @@ public class TutorialCombatManager : MonoBehaviour
 
             if (boton != null)
             {
-                // Evitar conexiones duplicadas.
                 boton.onClick.RemoveListener(IniciarSegundaRonda);
                 boton.onClick.AddListener(IniciarSegundaRonda);
             }
         }
 
         Time.timeScale = 0f;
-
-        Debug.Log("Primera ronda completada. Mostrando mensaje.");
     }
 
     public void IniciarSegundaRonda()
     {
-        Debug.Log("Iniciar segunda ronda fue llamado.");
-
-        if (!mensajeMostrado ||
-            segundaRondaIniciada ||
-            tutorialFinalizado)
-        {
+        if (!mensajeMostrado || segundaRondaIniciada || tutorialFinalizado)
             return;
-        }
 
         if (enemigoPrefab == null)
         {
-            Debug.LogError(
-                "Asigna el Prefab del enemigo en el Inspector."
-            );
+            Debug.LogError("Asigna el Prefab del enemigo en el Inspector.");
             return;
         }
 
         segundaRondaIniciada = true;
 
-        if (panelTutorial != null)
-            panelTutorial.SetActive(false);
+        if (panelTutorial != null) panelTutorial.SetActive(false);
+        if (botonContinuar != null) botonContinuar.SetActive(false);
 
-        if (botonContinuar != null)
-            botonContinuar.SetActive(false);
-
-        // Eliminar referencias a los enemigos derrotados.
         enemigos.Clear();
 
-        // Crear la segunda ronda en las posiciones originales.
         for (int i = 0; i < posiciones.Count; i++)
         {
             GameObject nuevoEnemigo = Instantiate(
@@ -153,17 +146,40 @@ public class TutorialCombatManager : MonoBehaviour
             enemigos.Add(nuevoEnemigo);
         }
 
-        // Activar el daño únicamente en la segunda ronda.
         DanioHabilitado = true;
-
-        // Evitar que aparezcan más mensajes o rondas.
         mensajeMostrado = false;
         tutorialFinalizado = true;
         segundaRondaIniciada = false;
 
         Time.timeScale = 1f;
+    }
 
-        Debug.Log("Segunda ronda iniciada. Daño habilitado.");
+    // Corrutina para mostrar los mensajes finales y cargar la escena
+    IEnumerator RutinaFinTutorial()
+    {
+        secuenciaFinalIniciada = true;
+
+        if (botonContinuar != null)
+            botonContinuar.SetActive(false);
+
+        if (panelTutorial != null)
+            panelTutorial.SetActive(true);
+
+        // Primer mensaje
+        if (textoTutorial != null)
+            textoTutorial.text = "TUTORIAL COMPLETADO";
+
+        yield return new WaitForSecondsRealtime(tiempoDeEsperaTextos);
+
+        // Segundo mensaje
+        if (textoTutorial != null)
+            textoTutorial.text = "El fin de una guerra";
+
+        yield return new WaitForSecondsRealtime(tiempoDeEsperaTextos);
+
+        // Normalizar la escala de tiempo y cargar escena
+        Time.timeScale = 1f;
+        SceneManager.LoadScene(nombreSiguienteEscena);
     }
 
     void OnDestroy()
